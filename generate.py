@@ -126,7 +126,7 @@ finally {
             raise RuntimeError('Could not send generated text to Windows text-to-speech') from self._write_error
 
 @torch.inference_mode()
-def generate_text(model, tokenizer, prompt, max_new_tokens=550, temperature=.2,
+def generate_text(model, tokenizer, prompt, max_new_tokens=550, temperature=1.6,
                   top_k=20, top_p=.9, repetition_penalty=1.2, stream=False, speech=True):
     if max_new_tokens<0 or not math.isfinite(temperature) or temperature<0 or top_k<0 or not 0<top_p<=1 or not math.isfinite(repetition_penalty) or repetition_penalty<1:
         raise ValueError('Invalid generation settings')
@@ -174,9 +174,9 @@ def generate_text(model, tokenizer, prompt, max_new_tokens=550, temperature=.2,
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument('prompt'); p.add_argument('--tokens',type=int,default=200)
-    p.add_argument('--temperature',type=float,default=.8); p.add_argument('--top-k',type=int,default=40)
-    p.add_argument('--top-p',type=float,default=.95); p.add_argument('--repetition-penalty',type=float,default=1.2)
+    p.add_argument('prompt'); p.add_argument('--tokens',type=int,default=300)
+    p.add_argument('--temperature',type=float,default=.3); p.add_argument('--top-k',type=int,default=20)
+    p.add_argument('--top-p',type=float,default=.9); p.add_argument('--repetition-penalty',type=float,default=1.2)
     p.add_argument('--no-stream',action='store_true'); p.add_argument('--speak',action='store_true',help='Speak the generated text with the Microsoft Pavel Russian Windows voice'); a=p.parse_args()
     tok=load_tokenizer(); device='cuda' if torch.cuda.is_available() else 'cpu'
     model=SimpleDecoderLM(tok.get_vocab_size()).to(device)

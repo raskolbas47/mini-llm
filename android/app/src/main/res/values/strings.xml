@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mini LLM</string>
+    <string name="default_prompt">Гарри увидел Гермиону</string>
+    <string name="prompt_hint">Начало истории</string>
+    <string name="generate">Генерировать</string>
+    <string name="stop">Стоп</string>
+    <string name="speak">Озвучивать</string>
+    <string name="loading">Загрузка модели…</string>
+    <string name="ready">Модель готова</string>
+</resources>

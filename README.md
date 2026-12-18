@@ -10,7 +10,7 @@ Designed for experimentation on consumer GPUs, including the NVIDIA GTX 1650 (4 
 - Causal Transformer with learned positional embeddings, GELU, pre-layer normalization, dropout and tied input/output embeddings.
 - AdamW, CUDA FP16 mixed precision, gradient accumulation, gradient clipping and warmup/cosine learning-rate decay.
 - Contiguous 90/10 training/validation split, padding-aware loss and early stopping.
-- Best-model weights and resumable training checkpoints saved after each epoch.
+- Best-model weights saved after each epoch; resumable training checkpoints saved every few minutes inside an epoch, at each epoch end and on Ctrl+C.
 - Streaming generation, temperature, top-k, top-p, repetition penalty and EOS stopping.
 
 ## Architecture
@@ -82,8 +82,26 @@ If CUDA runs out of memory, try `--batch-size 8 --accum 8` or the defaults. All 
 | `--accum` | 16 | Gradient accumulation steps |
 | `--lr` | 0.0003 | Peak learning rate |
 | `--patience` | 10 | Epochs without validation improvement before stopping |
+| `--save-every` | 10 | Minutes between mid-epoch checkpoints; 0 saves only at epoch end |
 
 Training reports mean token-level training and validation loss. The tokenizer is fitted on the entire corpus in this implementation, so validation is not completely independent of tokenizer training.
+
+### Optional: add Russian Wikipedia to the corpus
+
+`prepare_wiki.py` writes `book2.txt`, a cleaned random sample of Russian Wikipedia articles (Hugging Face `wikimedia/wikipedia`, snapshot `20231101.ru`, CC BY-SA): stress marks, non-breaking spaces, empty template brackets, reference sections, headings, lists and disambiguation pages are removed. The whole of ruwiki is about 8-9 GB of text; one shard gives about 1.1 GB.
+
+```bash
+pip install pyarrow
+python prepare_wiki.py --mb 300
+```
+
+Put your own text first: validation uses the last 10 % of `book.txt`, so the Wikipedia part becomes the validation set and all of your text is used for training:
+
+```bash
+mv book.txt book_orig.txt && cat book_orig.txt book2.txt > book.txt      # Windows: copy /b book_orig.txt + book2.txt book.txt
+```
+
+The corpus is tokenized in pieces and kept as an int32 tensor, so RAM use is about 10x the corpus size, not ~120x.
 
 ### 4. Generate text
 
@@ -114,7 +132,9 @@ python generate.py "Однажды" --tokens 200 --top-k 40 --top-p 0.95 --repet
 ## Checkpoints and resuming
 
 - `model_weights.pt`: best model according to validation loss; used for inference.
-- `training_checkpoint.pt`: latest epoch, model, optimizer, scheduler, scaler and random-number generator states.
+- `training_checkpoint.pt`: model, optimizer, scheduler, scaler and random-number generator states, plus the epoch and the batch reached inside it. It is rewritten every `--save-every` minutes (at an optimizer-step boundary), at the end of each epoch, and when training is stopped with Ctrl+C or SIGTERM. A hard crash loses at most `--save-every` minutes of training.
+
+Resuming mid-epoch continues with exactly the remaining batches of that epoch: the shuffle order is fixed per epoch, so the result is the same as an uninterrupted run. Mid-epoch resume requires the same `--batch-size`.
 
 To resume an interrupted run, rerun the **same command** with the same corpus and tokenizer. The current implementation checks all training arguments for equality, including batch size and accumulation. Changing those settings is architecturally safe but requires modifying the resume logic. Changing the corpus also requires an explicit new-stage training workflow, which is not currently implemented.
 
@@ -227,7 +247,7 @@ mini_llm/
 
 - GPU memory depends mainly on model size, sequence length, batch size and optimizer state, rather than corpus size.
 - Epoch duration scales approximately with the number of corpus tokens. At an observed two minutes per 1 MB, 100 MB would take roughly 3 hours 20 minutes per epoch at comparable token density and throughput.
-- Checkpoints are saved at epoch boundaries, not at intermediate steps.
+- Validation and best-weight selection (`model_weights.pt`) still happen only at epoch boundaries; mid-epoch checkpoints only protect training progress.
 - The 256-token context limits long-range coherence. Generation uses a sliding context window without KV caching.
 - The base model is not an instruction-tuned chatbot; the optional NPC fine-tuning stage adapts it to short dialogue replies. Output may be inaccurate, repetitive or incoherent, especially with limited training data.
 

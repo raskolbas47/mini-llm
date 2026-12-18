@@ -2,3 +2,5 @@ __pycache__/
 .venv
 *.pt
 book.txt
+book2.txt
+wiki_cache/
